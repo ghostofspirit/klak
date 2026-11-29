@@ -1,0 +1,5 @@
+/klak
+*.o
+*.swp
+/.flatpak-builder/
+/build/

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Клак — звуки печатной машинки
+Comment=Механические звуки клавиш в фоне
+Exec=klak
+Icon=ru.serotoninja.Klak
+Terminal=false
+StartupNotify=false
+Categories=Utility;AudioVideo;

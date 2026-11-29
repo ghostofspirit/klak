@@ -1,0 +1,29 @@
+app-id: ru.serotoninja.Klak
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+command: klak
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=input
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --own-name=ru.serotoninja.Klak
+
+modules:
+  - name: klak
+    buildsystem: simple
+    build-commands:
+      - make
+      - install -Dm755 klak /app/bin/klak
+      - install -Dm644 klak.desktop /app/share/applications/ru.serotoninja.Klak.desktop
+      - install -Dm644 packaging/icons/ru.serotoninja.Klak.svg /app/share/icons/hicolor/scalable/apps/ru.serotoninja.Klak.svg
+      - install -Dm644 LICENSE /app/share/licenses/ru.serotoninja.Klak/LICENSE
+      - install -Dm644 SOURCES.md /app/share/klak/SOURCES.md
+      - install -d /app/share/klak/themes
+      - cp -a themes/. /app/share/klak/themes/
+    sources:
+      - type: dir
+        path: .
