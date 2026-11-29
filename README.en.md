@@ -57,7 +57,9 @@ The engine checks each word against the Hunspell `en_US` and `ru_RU` dictionarie
 
 Six themes are included: Vintage Typewriter, Soft Office, Crisp Click, Live Typewriter, Cherry KC 1000, and Soft UI Click. The last three use free CC0 recordings. Authors, download pages, and license details are listed in [SOURCES.md](SOURCES.md); the original recordings are included in the source archive.
 
-To add a theme, choose **Install theme from folder…** in the app. The folder must contain a `theme.ini` file and these WAV files:
+### Create a theme
+
+Create a uniquely named folder containing `theme.ini` and these four required WAV files:
 
 ```text
 my-theme/
@@ -68,14 +70,30 @@ my-theme/
 └── backspace.wav
 ```
 
-Example `theme.ini`:
+`key.wav` is the regular keystroke, `space.wav` is Space, `enter.wav` is Enter, and `backspace.wav` is Backspace. All four files are required even if you add randomized variants such as `key-01.wav`, `key-02.wav`, and so on. Klak randomly selects one of those variants for regular keystrokes.
+
+The `theme.ini` file sets the name shown in the theme list:
 
 ```ini
 [Theme]
 Name=My theme
 ```
 
-WAV files must be PCM, mono, 16-bit little-endian, and 44100 Hz. To randomize ordinary key sounds, add variants such as `key-01.wav`, `key-02.wav`, and so on. User-installed themes are stored in `~/.local/share/klak/themes/`.
+Each WAV must be uncompressed PCM, mono, 16-bit little-endian, and 44100 Hz. Convert a source recording with FFmpeg:
+
+```sh
+ffmpeg -i source.wav -ac 1 -ar 44100 -c:a pcm_s16le my-theme/key.wav
+```
+
+Repeat the command for `space.wav`, `enter.wav`, and `backspace.wav`, using the matching source recordings.
+
+### Install a theme
+
+- **In the app:** click **Install theme from folder…** and select `my-theme`. Klak copies the folder and adds the theme to the list immediately.
+- **Manually for the RPM or a regular build:** copy the folder to `~/.local/share/klak/themes/`, then restart Klak.
+- **Manually for Flatpak:** copy the folder to `~/.var/app/ru.serotoninja.Klak/data/klak/themes/`, then restart the app.
+
+The folders under `themes/` are working examples.
 
 ## Build from source
 
@@ -94,4 +112,4 @@ python3 tools/build_themes.py
 
 ## Licenses
 
-The application code is MIT licensed. External sound recordings are CC0 1.0 unless noted otherwise. The Hunspell dictionary license is included separately. See [SOURCES.md](SOURCES.md) and `packaging/licenses/` for details.
+The application code is dedicated to the public domain under CC0 1.0 Universal. External sound recordings are also CC0 1.0 unless noted otherwise. The Hunspell dictionary license is included separately. See [LICENSE](LICENSE), [SOURCES.md](SOURCES.md), and `packaging/licenses/` for details.

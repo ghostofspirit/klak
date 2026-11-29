@@ -2,7 +2,7 @@ Name:           klak
 Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Typewriter sounds and layout switching for Linux
-License:        MIT
+License:        CC0-1.0
 Source0:        %{name}-%{version}.tar.gz
 BuildRequires:  gcc
 BuildRequires:  make

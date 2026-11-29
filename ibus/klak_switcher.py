@@ -170,7 +170,7 @@ def print_engine_xml():
   <engine>
     <name>klak-switcher</name>
     <language>ru</language>
-    <license>MIT</license>
+    <license>CC0-1.0</license>
     <author>Клак</author>
     <icon>ru.serotoninja.Klak</icon>
     <layout>us</layout>
@@ -204,7 +204,7 @@ def main():
         name=COMPONENT,
         description="Клак — автопереключатель раскладки",
         version="0.2.0",
-        license="MIT",
+        license="CC0-1.0",
         author="Клак",
         homepage="",
         command_line="/usr/libexec/ibus-engine-klak --ibus",
@@ -214,7 +214,7 @@ def main():
         longname="Клак — автопереключатель",
         description="Исправляет слова, набранные в другой раскладке",
         language="ru",
-        license="MIT",
+        license="CC0-1.0",
         author="Клак",
         icon="ru.serotoninja.Klak",
         layout="us",
