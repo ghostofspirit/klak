@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include <gtk/gtk.h>
 #include <gio/gio.h>
+#include <glib/gstdio.h>
 #include <pulse/simple.h>
 #include <pulse/error.h>
 #include <pulse/sample.h>
@@ -33,6 +34,7 @@ typedef struct {
     GtkWindow *window;
     GtkLabel *status;
     GtkDropDown *theme_dropdown;
+    GtkCheckButton *autostart_check;
     GtkWidget *toggle_button;
     GtkWidget *input_help_button;
     GtkStringList *theme_names;
@@ -49,6 +51,7 @@ typedef struct {
     guint menu_registration;
     char *sni_bus_name;
     gboolean tray_available;
+    gboolean autostart;
     char *selected_theme;
 } App;
 
@@ -212,6 +215,7 @@ static gpointer input_main(gpointer unused) {
 static void save_config(void) {
     GKeyFile *kf=g_key_file_new(); if (app.selected_theme) g_key_file_set_string(kf,"Settings","Theme",app.selected_theme);
     g_key_file_set_integer(kf,"Settings","Volume",g_atomic_int_get(&app.volume));
+    g_key_file_set_boolean(kf,"Settings","Autostart",app.autostart);
     gsize n; char *contents=g_key_file_to_data(kf,&n,NULL); char *dir=g_build_filename(g_get_user_config_dir(),"klak",NULL); g_mkdir_with_parents(dir,0755);
     char *path=g_build_filename(dir,"settings.ini",NULL); g_file_set_contents(path,contents,n,NULL);
     g_free(path); g_free(dir); g_free(contents); g_key_file_unref(kf);
@@ -221,9 +225,47 @@ static void load_config(void) {
     if (g_key_file_load_from_file(kf,path,G_KEY_FILE_NONE,NULL)) {
         app.selected_theme=g_key_file_get_string(kf,"Settings","Theme",NULL);
         g_atomic_int_set(&app.volume,CLAMP(g_key_file_get_integer(kf,"Settings","Volume",NULL),0,100));
+        app.autostart=g_key_file_get_boolean(kf,"Settings","Autostart",NULL);
     }
     if (!app.volume) g_atomic_int_set(&app.volume,65);
     g_free(path); g_key_file_unref(kf);
+}
+
+static char *desktop_exec_quote(const char *value) {
+    GString *quoted=g_string_new("\"");
+    for (const char *p=value;*p;p++) {
+        if (*p=='\\' || *p=='\"' || *p=='`' || *p=='$') g_string_append_c(quoted,'\\');
+        g_string_append_c(quoted,*p);
+    }
+    g_string_append_c(quoted,'\"');
+    return g_string_free(quoted,FALSE);
+}
+
+static gboolean set_autostart_file(gboolean enabled) {
+    char *dir=g_build_filename(g_get_user_config_dir(),"autostart",NULL);
+    char *path=g_build_filename(dir,"klak.desktop",NULL);
+    gboolean ok=TRUE;
+    if (enabled) {
+        char executable[4096]; ssize_t len=readlink("/proc/self/exe",executable,sizeof(executable)-1);
+        if (len<0) ok=FALSE;
+        else {
+            executable[len]='\0'; char *exec=desktop_exec_quote(executable);
+            char *contents=g_strdup_printf("[Desktop Entry]\nType=Application\nName=Клак — звуки печатной машинки\nComment=Механические звуки клавиш в фоне\nExec=%s\nIcon=ru.serotoninja.Klak\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",exec);
+            ok=g_mkdir_with_parents(dir,0755)==0 && g_file_set_contents(path,contents,-1,NULL);
+            g_free(contents); g_free(exec);
+        }
+    } else if (g_file_test(path,G_FILE_TEST_EXISTS) && g_unlink(path)!=0) ok=FALSE;
+    g_free(path); g_free(dir); return ok;
+}
+
+static void autostart_toggled(GtkCheckButton *button,gpointer unused) {
+    gboolean enabled=gtk_check_button_get_active(button);
+    if (!set_autostart_file(enabled)) {
+        gtk_check_button_set_active(button,!enabled);
+        post_status("Не удалось изменить настройку автозапуска.");
+        return;
+    }
+    app.autostart=enabled; save_config();
 }
 
 static void select_theme(GtkDropDown *dropdown,GParamSpec *pspec,gpointer unused) {
@@ -410,7 +452,7 @@ static void register_tray(void) {
 }
 
 static void build_ui(GtkApplication *gtk_app) {
-    app.window=GTK_WINDOW(gtk_application_window_new(gtk_app)); gtk_window_set_title(app.window,"Клак — звуки печатной машинки"); gtk_window_set_default_size(app.window,440,420);
+    app.window=GTK_WINDOW(gtk_application_window_new(gtk_app)); gtk_window_set_title(app.window,"Клак — звуки печатной машинки"); gtk_window_set_default_size(app.window,440,600);
     GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,14); gtk_widget_set_margin_top(box,24); gtk_widget_set_margin_bottom(box,24); gtk_widget_set_margin_start(box,24); gtk_widget_set_margin_end(box,24); gtk_window_set_child(app.window,box);
     GtkWidget *title=gtk_label_new("Клак"); gtk_widget_add_css_class(title,"title-1"); gtk_widget_set_halign(title,GTK_ALIGN_START); gtk_box_append(GTK_BOX(box),title);
     GtkWidget *sub=gtk_label_new("Печатная машинка для твоей клавиатуры"); gtk_widget_add_css_class(sub,"dim-label"); gtk_widget_set_halign(sub,GTK_ALIGN_START); gtk_box_append(GTK_BOX(box),sub);
@@ -424,6 +466,7 @@ static void build_ui(GtkApplication *gtk_app) {
     for (guint i=0;i<app.themes->len;i++) gtk_string_list_append(app.theme_names,((Theme*)g_ptr_array_index(app.themes,i))->name);
     app.theme_dropdown=GTK_DROP_DOWN(gtk_drop_down_new(G_LIST_MODEL(app.theme_names),NULL)); gtk_box_append(GTK_BOX(box),GTK_WIDGET(app.theme_dropdown));
     GtkWidget *add=gtk_button_new_with_label("Установить тему из папки…"); g_signal_connect(add,"clicked",G_CALLBACK(install_theme),NULL); gtk_box_append(GTK_BOX(box),add);
+    app.autostart_check=GTK_CHECK_BUTTON(gtk_check_button_new_with_label("Запускать при входе в систему")); gtk_check_button_set_active(app.autostart_check,app.autostart); g_signal_connect(app.autostart_check,"toggled",G_CALLBACK(autostart_toggled),NULL); gtk_box_append(GTK_BOX(box),GTK_WIDGET(app.autostart_check));
     GtkWidget *info=gtk_label_new("Закрой окно, чтобы свернуть Клак в трей. Для работы в Wayland приложению нужен доступ к /dev/input."); gtk_label_set_wrap(GTK_LABEL(info),TRUE); gtk_widget_set_halign(info,GTK_ALIGN_START); gtk_widget_add_css_class(info,"dim-label"); gtk_box_append(GTK_BOX(box),info);
     GtkWidget *layout_info=gtk_label_new("Автопереключение раскладки: после установки RPM добавь источник «Клак — автопереключатель» в Параметры → Клавиатура → Источники ввода. В Flatpak IBus-источник не устанавливается."); gtk_label_set_wrap(GTK_LABEL(layout_info),TRUE); gtk_widget_set_halign(layout_info,GTK_ALIGN_START); gtk_widget_add_css_class(layout_info,"dim-label"); gtk_box_append(GTK_BOX(box),layout_info);
     g_signal_connect(app.theme_dropdown,"notify::selected",G_CALLBACK(select_theme),NULL);

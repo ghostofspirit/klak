@@ -203,7 +203,7 @@ def main():
     component = IBus.Component(
         name=COMPONENT,
         description="Клак — автопереключатель раскладки",
-        version="0.2.0",
+        version="0.3.0",
         license="CC0-1.0",
         author="Клак",
         homepage="",

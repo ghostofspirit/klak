@@ -3,7 +3,7 @@
   <name>ru.serotoninja.Klak.Switcher</name>
   <description>Клак — автопереключатель раскладки</description>
   <exec>/usr/libexec/ibus-engine-klak --ibus</exec>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
   <license>MIT</license>
   <author>Клак</author>
   <homepage></homepage>

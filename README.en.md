@@ -11,6 +11,7 @@
 - Sounds for regular keys, Space, Enter, and Backspace.
 - Six themes, including CC0 typewriter, mechanical-key, and Cherry KC 1000 recordings.
 - Install custom themes from a folder.
+- Launch automatically when you sign in.
 - GTK 4 control window, volume slider, and system tray icon.
 - Automatic English/Russian layout correction through IBus in the RPM build.
 - Wayland support with PulseAudio or PipeWire-Pulse.
