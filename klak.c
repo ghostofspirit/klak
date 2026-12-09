@@ -35,6 +35,7 @@ typedef struct {
     GtkLabel *status;
     GtkDropDown *theme_dropdown;
     GtkCheckButton *autostart_check;
+    GtkCheckButton *start_minimized_check;
     GtkWidget *toggle_button;
     GtkWidget *input_help_button;
     GtkStringList *theme_names;
@@ -52,6 +53,7 @@ typedef struct {
     char *sni_bus_name;
     gboolean tray_available;
     gboolean autostart;
+    gboolean start_minimized;
     char *selected_theme;
 } App;
 
@@ -215,7 +217,9 @@ static gpointer input_main(gpointer unused) {
 static void save_config(void) {
     GKeyFile *kf=g_key_file_new(); if (app.selected_theme) g_key_file_set_string(kf,"Settings","Theme",app.selected_theme);
     g_key_file_set_integer(kf,"Settings","Volume",g_atomic_int_get(&app.volume));
+    g_key_file_set_boolean(kf,"Settings","Enabled",g_atomic_int_get(&app.enabled));
     g_key_file_set_boolean(kf,"Settings","Autostart",app.autostart);
+    g_key_file_set_boolean(kf,"Settings","StartMinimized",app.start_minimized);
     gsize n; char *contents=g_key_file_to_data(kf,&n,NULL); char *dir=g_build_filename(g_get_user_config_dir(),"klak",NULL); g_mkdir_with_parents(dir,0755);
     char *path=g_build_filename(dir,"settings.ini",NULL); g_file_set_contents(path,contents,n,NULL);
     g_free(path); g_free(dir); g_free(contents); g_key_file_unref(kf);
@@ -225,7 +229,9 @@ static void load_config(void) {
     if (g_key_file_load_from_file(kf,path,G_KEY_FILE_NONE,NULL)) {
         app.selected_theme=g_key_file_get_string(kf,"Settings","Theme",NULL);
         g_atomic_int_set(&app.volume,CLAMP(g_key_file_get_integer(kf,"Settings","Volume",NULL),0,100));
+        g_atomic_int_set(&app.enabled,g_key_file_get_boolean(kf,"Settings","Enabled",NULL));
         app.autostart=g_key_file_get_boolean(kf,"Settings","Autostart",NULL);
+        app.start_minimized=g_key_file_get_boolean(kf,"Settings","StartMinimized",NULL);
     }
     if (!app.volume) g_atomic_int_set(&app.volume,65);
     g_free(path); g_key_file_unref(kf);
@@ -268,6 +274,11 @@ static void autostart_toggled(GtkCheckButton *button,gpointer unused) {
     app.autostart=enabled; save_config();
 }
 
+static void start_minimized_toggled(GtkCheckButton *button,gpointer unused) {
+    app.start_minimized=gtk_check_button_get_active(button);
+    save_config();
+}
+
 static void select_theme(GtkDropDown *dropdown,GParamSpec *pspec,gpointer unused) {
     guint selected=gtk_drop_down_get_selected(dropdown); if (selected>=app.themes->len) return;
     Theme *t=g_ptr_array_index(app.themes,selected); g_mutex_lock(&app.theme_mutex); app.current_theme=t; g_mutex_unlock(&app.theme_mutex);
@@ -287,8 +298,6 @@ static gboolean refresh_input_status(gpointer unused) {
         if (app.input_help_button) gtk_widget_set_visible(app.input_help_button,FALSE);
     }
     else {
-        g_atomic_int_set(&app.enabled,0);
-        if (app.toggle_button) gtk_button_set_label(GTK_BUTTON(app.toggle_button),"Включить звуки");
         gboolean denied=g_atomic_int_get(&app.input_denied);
         gtk_label_set_text(app.status,denied
             ? "Нет доступа к клавиатуре (/dev/input).\nДобавь пользователя в группу input командой ниже, затем выйди из сеанса и войди снова."
@@ -310,6 +319,7 @@ static void toggle_sound(GtkButton *button,gpointer unused) {
         gtk_button_set_label(GTK_BUTTON(app.input_help_button),"Скопировать команду");
     }
     if (app.status) gtk_label_set_text(app.status,on?"Звуки включены — можно печатать":"Остановлено");
+    save_config();
 }
 static void volume_changed(GtkRange *range,gpointer unused) { g_atomic_int_set(&app.volume,(gint)gtk_range_get_value(range)); save_config(); }
 
@@ -456,9 +466,9 @@ static void build_ui(GtkApplication *gtk_app) {
     GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,14); gtk_widget_set_margin_top(box,24); gtk_widget_set_margin_bottom(box,24); gtk_widget_set_margin_start(box,24); gtk_widget_set_margin_end(box,24); gtk_window_set_child(app.window,box);
     GtkWidget *title=gtk_label_new("Клак"); gtk_widget_add_css_class(title,"title-1"); gtk_widget_set_halign(title,GTK_ALIGN_START); gtk_box_append(GTK_BOX(box),title);
     GtkWidget *sub=gtk_label_new("Печатная машинка для твоей клавиатуры"); gtk_widget_add_css_class(sub,"dim-label"); gtk_widget_set_halign(sub,GTK_ALIGN_START); gtk_box_append(GTK_BOX(box),sub);
-    app.status=GTK_LABEL(gtk_label_new("Остановлено")); gtk_widget_add_css_class(GTK_WIDGET(app.status),"heading"); gtk_label_set_wrap(app.status,TRUE); gtk_label_set_selectable(app.status,TRUE); gtk_widget_set_halign(GTK_WIDGET(app.status),GTK_ALIGN_START); gtk_box_append(GTK_BOX(box),GTK_WIDGET(app.status));
+    app.status=GTK_LABEL(gtk_label_new(g_atomic_int_get(&app.enabled)?"Звуки включены — можно печатать":"Остановлено")); gtk_widget_add_css_class(GTK_WIDGET(app.status),"heading"); gtk_label_set_wrap(app.status,TRUE); gtk_label_set_selectable(app.status,TRUE); gtk_widget_set_halign(GTK_WIDGET(app.status),GTK_ALIGN_START); gtk_box_append(GTK_BOX(box),GTK_WIDGET(app.status));
     app.input_help_button=gtk_button_new_with_label("Скопировать команду"); gtk_widget_set_visible(app.input_help_button,FALSE); g_signal_connect(app.input_help_button,"clicked",G_CALLBACK(copy_input_group_command),NULL); gtk_box_append(GTK_BOX(box),app.input_help_button);
-    app.toggle_button=gtk_button_new_with_label("Включить звуки"); gtk_widget_add_css_class(app.toggle_button,"suggested-action"); g_signal_connect(app.toggle_button,"clicked",G_CALLBACK(toggle_sound),NULL); gtk_box_append(GTK_BOX(box),app.toggle_button);
+    app.toggle_button=gtk_button_new_with_label(g_atomic_int_get(&app.enabled)?"Выключить звуки":"Включить звуки"); gtk_widget_add_css_class(app.toggle_button,"suggested-action"); g_signal_connect(app.toggle_button,"clicked",G_CALLBACK(toggle_sound),NULL); gtk_box_append(GTK_BOX(box),app.toggle_button);
     GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,10); gtk_box_append(GTK_BOX(box),row); gtk_box_append(GTK_BOX(row),gtk_label_new("Громкость"));
     GtkWidget *scale=gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL,0,100,1); gtk_widget_set_hexpand(scale,TRUE); gtk_range_set_value(GTK_RANGE(scale),g_atomic_int_get(&app.volume)); g_signal_connect(scale,"value-changed",G_CALLBACK(volume_changed),NULL); gtk_box_append(GTK_BOX(row),scale);
     gtk_box_append(GTK_BOX(box),gtk_label_new("Звуковая тема"));
@@ -467,6 +477,7 @@ static void build_ui(GtkApplication *gtk_app) {
     app.theme_dropdown=GTK_DROP_DOWN(gtk_drop_down_new(G_LIST_MODEL(app.theme_names),NULL)); gtk_box_append(GTK_BOX(box),GTK_WIDGET(app.theme_dropdown));
     GtkWidget *add=gtk_button_new_with_label("Установить тему из папки…"); g_signal_connect(add,"clicked",G_CALLBACK(install_theme),NULL); gtk_box_append(GTK_BOX(box),add);
     app.autostart_check=GTK_CHECK_BUTTON(gtk_check_button_new_with_label("Запускать при входе в систему")); gtk_check_button_set_active(app.autostart_check,app.autostart); g_signal_connect(app.autostart_check,"toggled",G_CALLBACK(autostart_toggled),NULL); gtk_box_append(GTK_BOX(box),GTK_WIDGET(app.autostart_check));
+    app.start_minimized_check=GTK_CHECK_BUTTON(gtk_check_button_new_with_label("Запускать свёрнутым в трей")); gtk_check_button_set_active(app.start_minimized_check,app.start_minimized); gtk_widget_set_tooltip_text(GTK_WIDGET(app.start_minimized_check),"Скрывает окно при запуске, если системный трей доступен."); g_signal_connect(app.start_minimized_check,"toggled",G_CALLBACK(start_minimized_toggled),NULL); gtk_box_append(GTK_BOX(box),GTK_WIDGET(app.start_minimized_check));
     GtkWidget *info=gtk_label_new("Закрой окно, чтобы свернуть Клак в трей. Для работы в Wayland приложению нужен доступ к /dev/input."); gtk_label_set_wrap(GTK_LABEL(info),TRUE); gtk_widget_set_halign(info,GTK_ALIGN_START); gtk_widget_add_css_class(info,"dim-label"); gtk_box_append(GTK_BOX(box),info);
     GtkWidget *layout_info=gtk_label_new("Автопереключение раскладки: после установки RPM добавь источник «Клак — автопереключатель» в Параметры → Клавиатура → Источники ввода. В Flatpak IBus-источник не устанавливается."); gtk_label_set_wrap(GTK_LABEL(layout_info),TRUE); gtk_widget_set_halign(layout_info,GTK_ALIGN_START); gtk_widget_add_css_class(layout_info,"dim-label"); gtk_box_append(GTK_BOX(box),layout_info);
     g_signal_connect(app.theme_dropdown,"notify::selected",G_CALLBACK(select_theme),NULL);
@@ -479,14 +490,15 @@ static void build_ui(GtkApplication *gtk_app) {
     if (app.themes->len) gtk_drop_down_set_selected(app.theme_dropdown,select);
     g_signal_connect(app.window,"close-request",G_CALLBACK(close_to_tray),NULL);
     g_timeout_add_seconds(1,refresh_input_status,NULL);
-    register_tray(); gtk_window_present(app.window);
+    register_tray();
+    if (!app.start_minimized || !app.tray_available) gtk_window_present(app.window);
 }
 static void activate(GtkApplication *gtk_app,gpointer unused) { if (!app.window) build_ui(gtk_app); else show_window(); }
 static void shutdown(GtkApplication *gtk_app,gpointer unused) {
+    save_config();
     g_atomic_int_set(&app.stopping,1); g_atomic_int_set(&app.enabled,0);
     if (app.input_thread) g_thread_join(app.input_thread);
     if (app.audio_thread) g_thread_join(app.audio_thread);
-    save_config();
 }
 int main(int argc,char **argv) {
     app.themes=g_ptr_array_new_with_free_func(theme_free); app.audio_queue=g_async_queue_new(); g_mutex_init(&app.theme_mutex);

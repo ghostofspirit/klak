@@ -1,5 +1,5 @@
 Name:           klak
-Version:        0.3.0
+Version:        0.4.0
 Release:        1%{?dist}
 Summary:        Typewriter sounds and layout switching for Linux
 License:        CC0-1.0

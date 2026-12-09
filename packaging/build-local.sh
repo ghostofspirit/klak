@@ -4,7 +4,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 OUT=${1:-"$ROOT/../klak-packages"}
 BUILD=${BUILD_ROOT:-"$ROOT/../../work/klak-package-build"}
-VERSION=0.3.0
+VERSION=0.4.0
 
 mkdir -p "$OUT/rpm" "$OUT/flatpak" "$OUT/source" "$BUILD/rpm/SOURCES" "$BUILD/flatpak"
 tar -C "$(dirname "$ROOT")" \
